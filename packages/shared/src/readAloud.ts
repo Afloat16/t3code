@@ -538,11 +538,15 @@ export function readAloudPosition(
       : undefined;
   };
   // The block's outermost words with shown text, past any formula at either end.
-  const cues = [...speech.text.slice(block.spokenStart, block.spokenEnd).matchAll(/\S+/g)]
-    .map((word) =>
-      cue(block.spokenStart + word.index, block.spokenStart + word.index + word[0].length),
-    )
-    .filter((entry) => entry !== undefined);
+  const words = [...speech.text.slice(block.spokenStart, block.spokenEnd).matchAll(/\S+/g)];
+  const isShownWord = (word: RegExpExecArray) =>
+    shown(block.spokenStart + word.index, block.spokenStart + word.index + word[0].length).length >
+    0;
+  const wordCue = (word: RegExpExecArray | undefined) =>
+    word
+      ? (cue(block.spokenStart + word.index, block.spokenStart + word.index + word[0].length) ??
+        null)
+      : null;
   const wordSources = speech.sources
     .slice(spokenStart, spokenEnd)
     .filter((source) => source !== ADDED);
@@ -551,8 +555,8 @@ export function readAloudPosition(
     block: {
       start: block.sourceStart,
       end: block.sourceEnd,
-      first: cues[0] ?? null,
-      last: cues.at(-1) ?? null,
+      first: wordCue(words.find(isShownWord)),
+      last: wordCue(words.findLast(isShownWord)),
     },
     word: {
       start: Math.min(...wordSources),
