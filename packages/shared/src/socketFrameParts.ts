@@ -45,6 +45,14 @@ export function splitSocketFrame(
   // UTF-8 spends at most 3 bytes on a UTF-16 code unit.
   if (frame.length * 3 <= partBytes) return [frame];
   const parts: Array<string> = [];
+  const asciiWidth = Math.floor(partBytes) - PART_PREFIX.length;
+  if (asciiWidth > 0 && !/[^\x00-\x7f]/u.test(frame)) {
+    let start = 0;
+    for (; start + asciiWidth < frame.length; start += asciiWidth) {
+      parts.push(PART_PREFIX + frame.slice(start, start + asciiWidth));
+    }
+    return Arr.append(parts, frame.slice(start));
+  }
   let start = 0;
   let bytes = PART_PREFIX.length;
   for (let index = 0; index < frame.length;) {
