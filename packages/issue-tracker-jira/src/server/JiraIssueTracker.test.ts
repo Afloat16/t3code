@@ -402,6 +402,38 @@ describe("JiraIssueTracker", () => {
     }),
   );
 
+  it.effect.each([false, true])(
+    "does not assign an issue to an arbitrary same-name account (search fallback: %s)",
+    (fallback) =>
+      Effect.gen(function* () {
+        const people = [user("acc_one", "Alex Doe"), user("acc_two", "Alex Doe")];
+        const { tracker, requests } = fakeJira({
+          "GET /rest/api/3/user/assignable/search": ({ query }) =>
+            query.get("startAt") !== "0"
+              ? []
+              : query.has("accountId")
+                ? people.filter((person) => person.accountId === query.get("accountId"))
+                : fallback
+                  ? []
+                  : people,
+          "GET /rest/api/3/user/search": ({ query }) =>
+            query.get("query") === "Alex Doe" ? people : [],
+          "PUT /rest/api/3/issue/ENG-7": () => undefined,
+        });
+        const api = yield* tracker;
+        const refused = yield* api
+          .update({ ...target, key: "ENG-7", assignees: ["Alex Doe"] })
+          .pipe(Effect.match({ onFailure: (error) => error.detail, onSuccess: () => null }));
+        expect(requests.some((request) => request.method === "PUT")).toBe(false);
+        expect(refused).toContain("more than one Jira account");
+
+        yield* api.update({ ...target, key: "ENG-7", assignees: ["acc_two"] });
+        expect(requests.at(-1)?.body).toEqual({
+          fields: { assignee: { accountId: "acc_two" } },
+        });
+      }),
+  );
+
   it.effect("refuses to rewrite a description markdown would lose part of", () =>
     Effect.gen(function* () {
       const { tracker, requests } = fakeJira({

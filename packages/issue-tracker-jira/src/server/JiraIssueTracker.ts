@@ -275,11 +275,32 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
       return key;
     });
 
+    const matchingAccount = Effect.fn("JiraIssueTracker.matchingAccount")(function* (
+      operation: string,
+      users: ReadonlyArray<JiraApi.JiraUser>,
+      named: string,
+    ) {
+      const exact = users.find((user) => user.accountId === named);
+      if (exact !== undefined) return exact;
+      const matches = new Map(
+        users.filter((user) => matchesUser(user, named)).map((user) => [user.accountId, user]),
+      );
+      if (matches.size > 1) {
+        return yield* JiraApi.fail(
+          operation,
+          "failed",
+          `"${named}" matches more than one Jira account. Choose a person from the assignee picker or use their account id.`,
+        );
+      }
+      return matches.values().next().value;
+    });
+
     const assignableBeyondPages = Effect.fn("JiraIssueTracker.assignableBeyondPages")(function* (
+      operation: string,
       project: string,
       named: string,
     ) {
-      const byName = (yield* jira.findUsers(named)).find((user) => matchesUser(user, named));
+      const byName = yield* matchingAccount(operation, yield* jira.findUsers(named), named);
       // A picker search past the pages read sends an account id, which user search does not match.
       if (byName !== undefined || /[\s@]/u.test(named)) return byName;
       const { users } = yield* jira.assignable(project, { accountId: named });
@@ -301,8 +322,8 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
       const { users } = yield* jira.assignable(project);
       // Jira hides users after paging, so the pages read never prove someone is missing.
       const found =
-        users.find((user) => matchesUser(user, first)) ??
-        (yield* assignableBeyondPages(project, first));
+        (yield* matchingAccount(operation, users, first)) ??
+        (yield* assignableBeyondPages(operation, project, first));
       if (found === undefined) {
         return yield* JiraApi.fail(
           operation,
