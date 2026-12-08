@@ -80,7 +80,10 @@ function parseEntries(patch: string): ReadonlyArray<Omit<Entry, "inBody">> {
     entry = null;
   };
 
-  for (const line of patch.split("\n")) {
+  for (let start = 0; start < patch.length;) {
+    const newline = patch.indexOf("\n", start);
+    const line = patch.slice(start, newline === -1 ? patch.length : newline);
+    start = newline === -1 ? patch.length : newline + 1;
     if (line.startsWith(ENTRY)) {
       close();
       const [oldPath, newPath] = headerPaths(line.slice(ENTRY.length));
@@ -90,6 +93,10 @@ function parseEntries(patch: string): ReadonlyArray<Omit<Entry, "inBody">> {
     if (entry === null || entry.inBody) continue;
     if (line.startsWith("@@")) {
       entry.inBody = true;
+      // Only headers name paths and revisions; avoid splitting every hunk line.
+      const next = nextEntry(patch, start - 1);
+      if (next === -1) break;
+      start = next;
     } else if (line.startsWith("index ")) {
       entry.revision = headRevision(line.slice("index ".length));
     } else if (line.startsWith("deleted file mode")) {
