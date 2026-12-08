@@ -7,6 +7,30 @@ import * as McpProviderSessions from "./McpProviderSessions.ts";
 describe("McpProviderSessions tool results", () => {
   const threadId = ThreadId.make("thread-tool-results");
 
+  it.effect("count eviction cannot make differing sibling outputs look unambiguous", () =>
+    Effect.gen(function* () {
+      const sessions = yield* McpProviderSessions.McpProviderSessions;
+      const input = { task: "Audit" };
+      yield* sessions.recordToolResult(threadId, "delegate_task", input, { taskId: "task-1" });
+      yield* sessions.recordToolResult(threadId, "delegate_task", input, { taskId: "task-2" });
+      for (let index = 0; index < 63; index++) {
+        yield* sessions.recordToolResult(
+          threadId,
+          "send_to_user",
+          { message: String(index) },
+          { sentMessage: String(index) },
+        );
+      }
+      assert.strictEqual(
+        yield* sessions.takeToolResult(threadId, "delegate_task", input),
+        undefined,
+      );
+      assert.deepEqual(yield* sessions.takeToolResult(threadId, "send_to_user", { message: "0" }), {
+        sentMessage: "0",
+      });
+    }).pipe(Effect.provide(McpProviderSessions.layer)),
+  );
+
   it.effect(
     "requires exact (tool, input, output) match when reported and refuses ambiguous differing outputs",
     () =>
