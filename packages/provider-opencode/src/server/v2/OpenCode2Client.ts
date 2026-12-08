@@ -257,12 +257,18 @@ const fillCompactionRecents = HttpClient.transformResponse(
     }
     const text = yield* response.text;
     const filled = list
-      ? Option.map(decodePage(text), (page) =>
-          encodePage({ ...page, data: page.data.map(fillCompactionRecent) }),
-        )
-      : Option.map(decodeMessage(text), (envelope) =>
-          encodeMessage({ ...envelope, data: fillCompactionRecent(envelope.data) }),
-        );
+      ? Option.flatMap(decodePage(text), (page) => {
+          const data = page.data.map(fillCompactionRecent);
+          return data.every((message, index) => message === page.data[index])
+            ? Option.none()
+            : Option.some(encodePage({ ...page, data }));
+        })
+      : Option.flatMap(decodeMessage(text), (envelope) => {
+          const data = fillCompactionRecent(envelope.data);
+          return data === envelope.data
+            ? Option.none()
+            : Option.some(encodeMessage({ ...envelope, data }));
+        });
     // The response caches its body, so the untouched one still decodes downstream.
     if (Option.isNone(filled)) return response;
     // The filled body is longer than the one the server measured.
