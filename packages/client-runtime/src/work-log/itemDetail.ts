@@ -209,7 +209,7 @@ function hasLossyJson(json: string): boolean {
       !Number.isFinite(value) ||
       Object.is(value, -0) ||
       (Number.isInteger(value) && !Number.isSafeInteger(value)) ||
-      decimalKey(token) !== decimalKey(String(value))
+      (token !== String(value) && decimalKey(token) !== decimalKey(String(value)))
     ) {
       return true;
     }
