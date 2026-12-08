@@ -1,0 +1,104 @@
+name: Validate batch2 contribution candidates
+
+on:
+  push:
+    branches: [validate/batch2-t3-late-20261208]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-batch2-candidates-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changed:
+    name: ${{ matrix.slug }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include: [{"slug":"opencode-windows-images","source":"c33ed60a0366ea9c55db0a2288ac6b0f05daf384","tree":"224612b6d10c05b5a8182da7dc298b5b1c119fc5","files":["packages/provider-opencode/package.json","packages/provider-opencode/src/server/v2/OpenCode2Client.test.ts","packages/provider-opencode/src/server/v2/OpenCode2Client.ts","pnpm-lock.yaml"]},{"slug":"markdown-line-scan","source":"854c96642e50f65b2a25acdf75df05de86f65210","tree":"e5480c72533bb4aed63a1316c1ca7ff5aab9598f","files":["packages/shared/src/markdownChunks.ts"]},{"slug":"acp-base64-validation","source":"bb8e846d9569f008db5b6a726082cfad4807e377","tree":"20c5159e300d11fad508bb0b7829b05cd6e9b2e6","files":["packages/provider-acp/src/server/runtimeModel.ts"]}]
+    env:
+      SOURCE_SHA: ${{ matrix.source }}
+      SOURCE_TREE: ${{ matrix.tree }}
+      EXPECTED_FILES: ${{ toJson(matrix.files) }}
+      BASE_SHA: 875b1eff54d1a4af0b972639e110c19ce2bde12e
+    steps:
+      - name: Checkout exact candidate source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ matrix.source }}
+          fetch-depth: 3
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+
+      - name: Verify exact source and changed files
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+          git merge-base --is-ancestor "$BASE_SHA" HEAD
+          git diff --exit-code
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import { execFileSync } from 'node:child_process'
+          const changed = execFileSync('git', ['diff', '--name-only', process.env.BASE_SHA, process.env.SOURCE_SHA], { encoding: 'utf8' }).trim().split('\n').sort()
+          assert.deepEqual(changed, JSON.parse(process.env.EXPECTED_FILES).sort())
+          console.log('Verified exact source and file scope')
+          JS
+
+      - name: Install the repository toolchain and dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          save-pnpm-store: 'false'
+
+      - name: Verify repository runtime
+        run: |
+          vp --version
+          node --version
+          git diff --exit-code
+
+      - name: Diagnose OpenCode package typecheck directly
+        if: matrix.slug == 'opencode-windows-images'
+        run: |
+          set +e
+          timeout 600 vp run --filter @t3tools/provider-opencode --no-cache --verbose --log grouped --concurrency-limit 1 typecheck 2>&1 | tee "$RUNNER_TEMP/direct-typecheck.log"
+          code=${PIPESTATUS[0]}
+          vp run --last-details 2>&1 | tee "$RUNNER_TEMP/typecheck-task-details.log"
+          exit "$code"
+
+      - name: Run required changed-code gate
+        run: |
+          timeout 2400 vp run check:changed "$BASE_SHA" --concurrency 1 --timeout 900 \
+            | tee "$RUNNER_TEMP/candidate-check-changed.log"
+
+      - name: Verify unchanged source after checks
+        if: always()
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+          git diff --exit-code
+          git diff --cached --exit-code
+
+      - name: Upload gate receipt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.slug }}-gate
+          path: |
+            ${{ runner.temp }}/candidate-check-changed.log
+            ${{ runner.temp }}/direct-typecheck.log
+            ${{ runner.temp }}/typecheck-task-details.log
+          retention-days: 7
+          if-no-files-found: warn
