@@ -6703,7 +6703,16 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
     };
     // Claude gives CLAUDE_CODE_AUTO_COMPACT_WINDOW precedence over the autoCompactWindow keys.
     const envValue = readEnv("CLAUDE_CODE_AUTO_COMPACT_WINDOW");
-    const envWindow = envValue === undefined ? undefined : validWindow(Number(envValue));
+    const suffixedWindow = /^(\d+(?:\.\d+)?)(k|m)$/i.exec(envValue?.trim() ?? "");
+    const envWindow =
+      envValue === undefined
+        ? undefined
+        : validWindow(
+            suffixedWindow
+              ? Number(suffixedWindow[1]) *
+                  (suffixedWindow[2]!.toLowerCase() === "k" ? 1000 : 1_000_000)
+              : Number(envValue),
+          );
     if (envWindow !== undefined) return envWindow;
     const model = compileClaudeModelSelection(modelSelection).apiModelId.replace(/\[1m\]$/i, "");
     const windowFrom = (settings: unknown) => {
