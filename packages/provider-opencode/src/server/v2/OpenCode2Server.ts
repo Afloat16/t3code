@@ -1,9 +1,12 @@
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
 // One OpenCode 2 process serves all directories; share it across instance threads.
 import type { OpenCodeClient } from "@opencode/client/effect";
+import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as P from "effect/Predicate";
 import * as PubSub from "effect/PubSub";
@@ -149,18 +152,20 @@ export const make = Effect.fn("OpenCode2Server.make")(function* (input: {
 
   const serverUrl = input.serverUrl.trim();
   if (serverUrl.length > 0) {
-    const connect = connectTo(serverUrl, Redacted.make(input.serverPassword), true).pipe(
-      Effect.tap(remember),
+    // Catalog, usage and session reads can all arrive before the first verification finishes.
+    const connectionCache = yield* Cache.makeWith(
+      () =>
+        connectTo(serverUrl, Redacted.make(input.serverPassword), true).pipe(Effect.tap(remember)),
+      {
+        capacity: 1,
+        timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.zero),
+      },
     );
     return OpenCode2Server.of({
       withConnection: Effect.fn("OpenCode2Server.withConnection")(function (use) {
-        return Effect.suspend(() => (latest === undefined ? connect : Effect.succeed(latest))).pipe(
-          Effect.flatMap(use),
-        );
+        return Cache.get(connectionCache, undefined).pipe(Effect.flatMap(use));
       }),
-      forget: Effect.sync(() => {
-        latest = undefined;
-      }),
+      forget: Cache.invalidate(connectionCache, undefined),
       connections,
     });
   }

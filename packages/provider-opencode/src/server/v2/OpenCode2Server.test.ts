@@ -98,6 +98,77 @@ describe("OpenCode2Server error details", () => {
   );
 });
 
+describe("OpenCode2Server configured server", () => {
+  it.effect(
+    "shares verification between concurrent borrowers and refreshes after invalidation",
+    () =>
+      Effect.gen(function* () {
+        let probes = 0;
+        let status = 200;
+        const http = Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make((request) =>
+            Effect.gen(function* () {
+              probes++;
+              yield* Effect.sleep("1 second");
+              return HttpClientResponse.fromWeb(
+                request,
+                new Response(
+                  JSON.stringify({
+                    version: "2.0.18",
+                    pid: 1,
+                    urls: [],
+                    paths: { tmp: "/tmp" },
+                  }),
+                  { status, headers: { "content-type": "application/json" } },
+                ),
+              );
+            }),
+          ),
+        );
+        const service = yield* OpenCode2Client.make.pipe(Effect.provide(http));
+        const server = yield* OpenCode2Server.make({
+          binaryPath: "opencode",
+          serverUrl: "https://remote.test",
+          serverPassword: "secret",
+          directory: "/project",
+          environment: {},
+        }).pipe(Effect.provideService(OpenCode2Client.OpenCode2Client, service));
+        const read = server.withConnection((connection) => Effect.succeed(connection));
+        const concurrent = yield* Effect.all(
+          Array.from({ length: 8 }, () => read),
+          {
+            concurrency: "unbounded",
+          },
+        ).pipe(Effect.forkChild);
+        yield* TestClock.adjust("1 second");
+        const connections = yield* Fiber.join(concurrent);
+        assert.strictEqual(probes, 1);
+        for (const connection of connections) assert.strictEqual(connection, connections[0]);
+        assert.strictEqual(yield* read, connections[0]);
+        yield* server.forget;
+        const refreshed = yield* read.pipe(Effect.forkChild);
+        yield* TestClock.adjust("1 second");
+        assert.notStrictEqual(yield* Fiber.join(refreshed), connections[0]);
+        assert.strictEqual(probes, 2);
+        yield* server.forget;
+        status = 503;
+        const refused = yield* read.pipe(Effect.flip, Effect.forkChild);
+        yield* TestClock.adjust("1 second");
+        assert.include((yield* Fiber.join(refused)).detail, "503");
+        status = 200;
+        const recovered = yield* read.pipe(Effect.forkChild);
+        yield* TestClock.adjust("1 second");
+        assert.strictEqual((yield* Fiber.join(recovered)).version, "2.0.18");
+        assert.strictEqual(probes, 4);
+      }).pipe(
+        Effect.provide(OpenCodeRuntime.layer.pipe(Layer.provide(OpenCodeServerLedger.layerTest))),
+        Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        Effect.provide(TestClock.layer()),
+      ),
+  );
+});
+
 const FAKE_SERVER = `import { createServer } from "node:http";
 const expected = "Basic " + Buffer.from("opencode:" + process.env.OPENCODE_PASSWORD).toString("base64");
 const server = createServer((request, response) => {
