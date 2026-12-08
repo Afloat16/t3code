@@ -199,6 +199,7 @@ it.effect("lists organization labels after repository labels, tolerating a perso
       { id: 3, name: "bug", color: "d73a4a" },
       { id: 4, name: "wip", color: "cccccc" },
       { id: 101, name: "security", color: "ff0000" },
+      { id: 102, name: "bug", color: "000000" },
     ];
     let applied: Array<number> = [];
     let afterRead: (() => void) | undefined;
@@ -275,7 +276,7 @@ it.effect("lists organization labels after repository labels, tolerating a perso
 
     const org = yield* make(
       labelPage([
-        { id: 99, name: "bug", color: "000000" },
+        { id: 102, name: "bug", color: "000000" },
         { id: 101, name: "security", color: "ff0000" },
       ]),
     );
@@ -306,6 +307,12 @@ it.effect("lists organization labels after repository labels, tolerating a perso
     assert.deepStrictEqual(applied, [101, 4]);
     yield* org.setLabels!({ ...pull, labels: ["security"], applied: false });
     assert.deepStrictEqual(applied, [4]);
+
+    applied = [102];
+    const candidates = (yield* org.listLabelCandidates!(pull)).candidates;
+    assert.strictEqual(candidates.find((label) => label.name === "bug")?.isApplied, true);
+    yield* org.setLabels!({ ...pull, labels: ["bug"], applied: false });
+    assert.deepStrictEqual(applied, []);
 
     const personal = yield* make(
       Effect.fail(

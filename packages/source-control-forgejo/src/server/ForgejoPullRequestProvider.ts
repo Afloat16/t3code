@@ -767,7 +767,7 @@ export const make = Effect.gen(function* () {
             name: label.name,
             color: label.color ?? null,
             description: label.description ?? null,
-            isApplied: pr.labels?.some((applied) => applied.id === label.id) ?? false,
+            isApplied: pr.labels?.some((applied) => applied.name === label.name) ?? false,
           })),
           truncated: labels.truncated,
         };
