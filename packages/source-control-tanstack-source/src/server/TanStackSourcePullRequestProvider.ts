@@ -588,8 +588,13 @@ export const make = Effect.gen(function* () {
           { path: `${path}/files` },
           Json.SourceFiles,
         );
+        if (!files.available || files.files === null)
+          return yield* failure(
+            "getDiffFilePaths",
+            "TanStack Source has no file comparison for this pull request right now.",
+          );
         return {
-          files: (files.files ?? []).map((file) => ({
+          files: files.files.map((file) => ({
             oldPath: file.oldPath ?? file.path,
             newPath: file.path,
           })),
@@ -601,8 +606,13 @@ export const make = Effect.gen(function* () {
     getFileStats: Effect.fn("TanStackSourcePullRequestProvider.getFileStats")(function* (input) {
       const path = yield* pullPath("getFileStats", input);
       const files = yield* read("getFileStats", input, { path: `${path}/files` }, Json.SourceFiles);
+      if (!files.available || files.files === null)
+        return yield* failure(
+          "getFileStats",
+          "TanStack Source has no file comparison for this pull request right now.",
+        );
       return {
-        files: (files.files ?? []).map((file) => ({
+        files: files.files.map((file) => ({
           path: file.path,
           additions: file.additions ?? 0,
           deletions: file.deletions ?? 0,

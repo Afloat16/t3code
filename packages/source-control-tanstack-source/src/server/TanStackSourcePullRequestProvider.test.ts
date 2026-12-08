@@ -71,28 +71,31 @@ const RESPONSES: Record<string, unknown> = {
   "/user": { username: "alice" },
 };
 
-const api = TanStackSourceApi.TanStackSourceApi.of({
-  request: (input) =>
-    input.path in RESPONSES
-      ? Effect.succeed(JSON.stringify(RESPONSES[input.path]))
-      : Effect.die(`unexpected ${input.path}`),
-  response: () => Effect.die("unexpected response read"),
-});
+const api = (responses: Record<string, unknown>) =>
+  TanStackSourceApi.TanStackSourceApi.of({
+    request: (input) =>
+      input.path in responses
+        ? Effect.succeed(JSON.stringify(responses[input.path]))
+        : Effect.die(`unexpected ${input.path}`),
+    response: () => Effect.die("unexpected response read"),
+  });
 
-const provider = TanStackSourcePullRequestProvider.make.pipe(
-  Effect.provideService(TanStackSourceApi.TanStackSourceApi, api),
-  Effect.provideService(
-    Credentials.TanStackSourceCredentials,
-    Credentials.TanStackSourceCredentials.of({
-      get: () => Effect.die("unexpected credential read"),
-      invalidate: () => Effect.void,
-    }),
-  ),
-  Effect.provideService(
-    HttpClient.HttpClient,
-    HttpClient.make(() => Effect.die("unexpected http request")),
-  ),
-);
+const providerFor = (responses: Record<string, unknown>) =>
+  TanStackSourcePullRequestProvider.make.pipe(
+    Effect.provideService(TanStackSourceApi.TanStackSourceApi, api(responses)),
+    Effect.provideService(
+      Credentials.TanStackSourceCredentials,
+      Credentials.TanStackSourceCredentials.of({
+        get: () => Effect.die("unexpected credential read"),
+        invalidate: () => Effect.void,
+      }),
+    ),
+    Effect.provideService(
+      HttpClient.HttpClient,
+      HttpClient.make(() => Effect.die("unexpected http request")),
+    ),
+  );
+const provider = providerFor(RESPONSES);
 
 describe("TanStackSourcePullRequestProvider.getChangeRequest", () => {
   // A client without this host's definition percent-encodes the owner's `@`; stored links
@@ -134,5 +137,42 @@ describe("TanStackSourcePullRequestProvider.getChangeRequestActivity", () => {
         ["Looks good"],
       );
     }),
+  );
+});
+
+describe("TanStack Source file listings", () => {
+  it.effect.each(["getDiffFilePaths", "getFileStats"] as const)(
+    "%s distinguishes an unavailable comparison from an empty one",
+    (operation) =>
+      Effect.gen(function* () {
+        const input = { host: HOST, repository: "acme/web", number: 42, cwd: "/repo" };
+        const unavailable = yield* providerFor({
+          ...RESPONSES,
+          "/repos/acme/web/pulls/42/files": {
+            ...FILES,
+            available: false,
+            files: null,
+            truncated: null,
+          },
+        });
+        assert.isDefined(unavailable.getDiffFilePaths);
+        assert.isDefined(unavailable.getFileStats);
+        const error = yield* (
+          operation === "getDiffFilePaths"
+            ? unavailable.getDiffFilePaths(input).pipe(Effect.asVoid)
+            : unavailable.getFileStats(input).pipe(Effect.asVoid)
+        ).pipe(Effect.flip);
+        assert.strictEqual(error.reason, "failed");
+        assert.strictEqual(error.operation, operation);
+        assert.match(error.detail, /no file comparison/);
+
+        const empty = yield* providerFor({
+          ...RESPONSES,
+          "/repos/acme/web/pulls/42/files": { ...FILES, files: [] },
+        });
+        const listFiles = empty[operation];
+        assert.isDefined(listFiles);
+        assert.deepStrictEqual((yield* listFiles(input)).files, []);
+      }),
   );
 });
