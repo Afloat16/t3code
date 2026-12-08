@@ -162,9 +162,14 @@ describe("OpenCode2Server configured server", () => {
         assert.strictEqual((yield* Fiber.join(recovered)).version, "2.0.18");
         assert.strictEqual(probes, 4);
       }).pipe(
-        Effect.provide(OpenCodeRuntime.layer.pipe(Layer.provide(OpenCodeServerLedger.layerTest))),
-        Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-        Effect.provide(TestClock.layer()),
+        Effect.provide(
+          OpenCodeRuntime.layer.pipe(
+            Layer.provide(OpenCodeServerLedger.layerTest),
+            Layer.provideMerge(
+              Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, TestClock.layer()),
+            ),
+          ),
+        ),
       ),
   );
 });
