@@ -1,4 +1,4 @@
-import * as NodePath from "node:path";
+import * as NodePath from "@effect/platform-node/NodePath";
 import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts";
 import { isWindowsAbsolutePath } from "@t3tools/shared/path";
 import { OpenCode, type OpenCodeClient } from "@opencode/client/effect";
@@ -7,6 +7,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -278,6 +279,8 @@ const fillCompactionRecents = HttpClient.transformResponse(
 /** @public */
 export const make = Effect.gen(function* () {
   const httpClient = yield* HttpClient.HttpClient;
+  const posixPaths = yield* Path.Path.pipe(Effect.provide(Path.layer));
+  const windowsPaths = yield* Path.Path.pipe(Effect.provide(NodePath.layerWin32));
   return OpenCode2Client.of({
     connect: Effect.fn("OpenCode2Client.connect")(function ({ baseUrl, password }) {
       const authenticated = HttpClient.mapRequest(
@@ -326,7 +329,7 @@ export const make = Effect.gen(function* () {
               ),
           readImage: Effect.fn("OpenCode2Client.readImage")(
             function* (path: string, directory: string) {
-              const paths = isWindowsAbsolutePath(path) ? NodePath.win32 : NodePath.posix;
+              const paths = isWindowsAbsolutePath(path) ? windowsPaths : posixPaths;
               const mime = imagePreviewMime(paths.extname(path));
               if (mime === undefined)
                 return yield* new OpenCode2ImageError({ cause: "Unsupported image format" });
