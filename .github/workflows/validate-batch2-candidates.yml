@@ -26,22 +26,66 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - slug: "opencode-image-limit"
-            source: "2ab6bed3bd8866528e5c60180ecf336f2f7966a1"
-            tree: "0ff44dc9911577adfcd8087bc5ffc3a7e257e1e1"
+          - slug: "opencode-shared-verification"
+            source: "dc41a5046a78413e76ed12134fcb3231468e04ae"
+            tree: "fdcd4ad97552c3bf4e86cb15e34debf3d49e4b75"
+            files: ["packages/provider-opencode/src/server/v2/OpenCode2Server.ts", "packages/provider-opencode/src/server/v2/OpenCode2Server.test.ts"]
+          - slug: "jira-link-entities"
+            source: "fe9cf6a7ef05c659bc14792d4baa172d1344b1a5"
+            tree: "39ecbce020634c379d7c5cfc8f7cf24460ab16c9"
+            files: ["packages/issue-tracker-jira/src/server/adf.ts", "packages/issue-tracker-jira/src/server/adf.test.ts"]
+          - slug: "jira-zero-list"
+            source: "6cadaf43151bbc5b7b5f94eba1cd668f076892c7"
+            tree: "c1527e279d003b4a613c92192b2aef1bc6e0ae4c"
+            files: ["packages/issue-tracker-jira/src/server/adf.ts", "packages/issue-tracker-jira/src/server/adf.test.ts"]
+          - slug: "jira-ambiguous-assignee"
+            source: "5120e81d5e85c1820ca9fadc466210bb17e01875"
+            tree: "35dffefc20c06e52f4c0566e1dbaaff3dd4b493a"
+            files: ["packages/issue-tracker-jira/src/server/JiraIssueTracker.ts", "packages/issue-tracker-jira/src/server/JiraIssueTracker.test.ts"]
+          - slug: "opencode-windows-images"
+            source: "8ab41eecc1f8b49c560cb152fb9a3831743c49ad"
+            tree: "52b374274fbc40cc362ade2ffc9d255ff79a3902"
             files: ["packages/provider-opencode/src/server/v2/OpenCode2Client.ts", "packages/provider-opencode/src/server/v2/OpenCode2Client.test.ts"]
-          - slug: "github-interactive-batches"
-            source: "e417dc1aef3bee967bbd42d5782e956123e32682"
-            tree: "c0d670a6b785fd103fc39f87d97d87487cf49e32"
-            files: ["packages/source-control-github/src/server/gitHubGraphQlClient.ts", "packages/source-control-github/src/server/gitHubGraphQlClient.test.ts"]
-          - slug: "linear-all-labels"
-            source: "c2ccdc67492948b4c58fde1ddda4cc557b5bead6"
-            tree: "2f909601d655f5e8453cdff8692a9e914b5a4f2e"
-            files: ["packages/issue-tracker-linear/src/server/LinearApi.graphql", "packages/issue-tracker-linear/src/server/LinearApi.graphql.ts", "packages/issue-tracker-linear/src/server/LinearApi.ts", "packages/issue-tracker-linear/src/server/LinearIssueTracker.test.ts"]
-          - slug: "source-unavailable-files"
-            source: "895da6669e34181f7a253e7d698732b6a3095546"
-            tree: "c0e3474c9ec08dafa519fe61ecca7e1309229ced"
+          - slug: "acp-terminal-buffer-trimming"
+            source: "db18f85e7dccc75bc554fd75da656b4dced6deee"
+            tree: "3c20ee21667fc031065cb00664be33e876dbfc3c"
+            files: ["packages/provider-acp/src/server/clientTerminals.ts"]
+          - slug: "read-aloud-cue-cost"
+            source: "ae7da3ae74936a02c484a6cbdc3f489e2801c3fb"
+            tree: "f925652e5ccc1011fab338b151ffe495b72e05b7"
+            files: ["packages/shared/src/readAloud.ts"]
+          - slug: "opencode-history-reencode"
+            source: "c710ee980becc0765d2369c3c4f9c3ef2e68cb45"
+            tree: "25db6b8ac3f7e562577a5a01975d89d0d5b6a6f7"
+            files: ["packages/provider-opencode/src/server/v2/OpenCode2Client.ts"]
+          - slug: "claude-compact-env-suffix"
+            source: "cc509b23ad4a80ae8dd28ffe6ea0360de4c65fee"
+            tree: "cf2cd302ba27cd16c597a558956cb68bf77c5733"
+            files: ["apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts"]
+          - slug: "speech-correction-reuse"
+            source: "c0288ae0eed3921f2699e1981dc16656db43c90a"
+            tree: "84c8f5d1131213cdd5b23c5f2e9837fd3b4e004a"
+            files: ["apps/server/src/speech/customWords.ts"]
+          - slug: "usage-filter-index"
+            source: "6c3c9905a4f8e896c91b74e15e7cfc34503ffa03"
+            tree: "f8944d4f6bb507199af2fe4f89186ad8c0f0eda5"
+            files: ["apps/server/src/usage/usageAggregation.ts"]
+          - slug: "diff-test-order-cost"
+            source: "dde6d8ef3d979ee3ed776db4754b0b1c97809193"
+            tree: "660194171b27d760af2411790e922a06a4150675"
+            files: ["packages/client-runtime/src/diffFileOrder.ts"]
+          - slug: "utf8-buffer-view"
+            source: "88f1f28c1ddd5081b1f0e15cf6f8c606bc7cc254"
+            tree: "611aa39be318dc27390ebbb3134d8d21d969e9f1"
+            files: ["packages/provider-core/src/server/collectStreamText.ts"]
+          - slug: "source-comparison-revisions"
+            source: "32ce76b33a6a1edfafbff5e795915acf627fe8e7"
+            tree: "b55ddce42534ae960658da9a8fb4080ff07e60ca"
             files: ["packages/source-control-tanstack-source/src/server/TanStackSourcePullRequestProvider.ts", "packages/source-control-tanstack-source/src/server/TanStackSourcePullRequestProvider.test.ts"]
+          - slug: "source-hidden-head"
+            source: "cd718e4b2699ef450b4d4f657e07376e06239d6c"
+            tree: "1a84707c981d869ce089a61d1c46f7145c9501a7"
+            files: ["packages/source-control-tanstack-source/src/server/tanStackSourceJson.ts", "packages/source-control-tanstack-source/src/server/TanStackSourcePullRequestProvider.test.ts", "packages/source-control-tanstack-source/src/server/TanStackSourceSourceControlProvider.ts", "packages/source-control-tanstack-source/src/server/TanStackSourceSourceControlProvider.test.ts"]
     env:
       SOURCE_SHA: ${{ matrix.source }}
       SOURCE_TREE: ${{ matrix.tree }}
