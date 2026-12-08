@@ -71,28 +71,31 @@ const RESPONSES: Record<string, unknown> = {
   "/user": { username: "alice" },
 };
 
-const api = TanStackSourceApi.TanStackSourceApi.of({
-  request: (input) =>
-    input.path in RESPONSES
-      ? Effect.succeed(JSON.stringify(RESPONSES[input.path]))
-      : Effect.die(`unexpected ${input.path}`),
-  response: () => Effect.die("unexpected response read"),
-});
+const api = (responses: Record<string, unknown>) =>
+  TanStackSourceApi.TanStackSourceApi.of({
+    request: (input) =>
+      input.path in responses
+        ? Effect.succeed(JSON.stringify(responses[input.path]))
+        : Effect.die(`unexpected ${input.path}`),
+    response: () => Effect.die("unexpected response read"),
+  });
 
-const provider = TanStackSourcePullRequestProvider.make.pipe(
-  Effect.provideService(TanStackSourceApi.TanStackSourceApi, api),
-  Effect.provideService(
-    Credentials.TanStackSourceCredentials,
-    Credentials.TanStackSourceCredentials.of({
-      get: () => Effect.die("unexpected credential read"),
-      invalidate: () => Effect.void,
-    }),
-  ),
-  Effect.provideService(
-    HttpClient.HttpClient,
-    HttpClient.make(() => Effect.die("unexpected http request")),
-  ),
-);
+const providerFor = (responses: Record<string, unknown>) =>
+  TanStackSourcePullRequestProvider.make.pipe(
+    Effect.provideService(TanStackSourceApi.TanStackSourceApi, api(responses)),
+    Effect.provideService(
+      Credentials.TanStackSourceCredentials,
+      Credentials.TanStackSourceCredentials.of({
+        get: () => Effect.die("unexpected credential read"),
+        invalidate: () => Effect.void,
+      }),
+    ),
+    Effect.provideService(
+      HttpClient.HttpClient,
+      HttpClient.make(() => Effect.die("unexpected http request")),
+    ),
+  );
+const provider = providerFor(RESPONSES);
 
 describe("TanStackSourcePullRequestProvider.getChangeRequest", () => {
   // A client without this host's definition percent-encodes the owner's `@`; stored links
@@ -134,5 +137,41 @@ describe("TanStackSourcePullRequestProvider.getChangeRequestActivity", () => {
         ["Looks good"],
       );
     }),
+  );
+});
+
+describe("TanStack Source comparison revisions", () => {
+  it.effect.each(["baseSha", "headSha"] as const)(
+    "does not combine file statistics with a different %s",
+    (changedRevision) =>
+      Effect.gen(function* () {
+        const input = { host: HOST, repository: "acme/web", number: 42, cwd: "/repo" };
+        const patch = "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-old\n+new\n";
+        const responses = {
+          ...RESPONSES,
+          "/repos/acme/web/pulls/42/diff": { ...FILES, patch },
+        };
+        const mismatched = yield* providerFor({
+          ...responses,
+          "/repos/acme/web/pulls/42/files": { ...FILES, [changedRevision]: "d".repeat(40) },
+        });
+        const diff = yield* mismatched.getDiff(input);
+        const detail = yield* mismatched.getChangeRequest(input);
+        assert.deepStrictEqual(
+          { diff, counts: [detail.changedFiles, detail.additions, detail.deletions] },
+          { diff: { patch, truncated: false, nextCursor: null }, counts: [0, 0, 0] },
+        );
+
+        const matching = yield* providerFor(responses);
+        const matchingDiff = yield* matching.getDiff(input);
+        assert.deepStrictEqual(matchingDiff.omittedFileStats, [
+          { path: "b.ts", additions: 4, deletions: 0 },
+        ]);
+        const matchingDetail = yield* matching.getChangeRequest(input);
+        assert.deepStrictEqual(
+          [matchingDetail.changedFiles, matchingDetail.additions, matchingDetail.deletions],
+          [2, 7, 1],
+        );
+      }),
   );
 });

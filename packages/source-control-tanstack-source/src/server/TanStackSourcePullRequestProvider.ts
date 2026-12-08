@@ -420,7 +420,8 @@ export const make = Effect.gen(function* () {
           ],
           { concurrency: 4 },
         );
-        const counted = files?.files ?? null;
+        const counted =
+          files?.baseSha === pull.baseSha && files.headSha === pull.headSha ? files.files : null;
         const permissions = permissionsOf(pull, viewer);
         const mayMerge = mergeChecks?.mayMerge !== false;
         const checksState = Json.checksStateOf(checks);
@@ -550,8 +551,13 @@ export const make = Effect.gen(function* () {
           "TanStack Source has no diff for this pull request right now.",
         );
       const sections = Json.patchSections(diff.patch);
+      // A branch can move between the independent diff and files reads.
+      const comparedFiles =
+        files?.baseSha === diff.baseSha && files.headSha === diff.headSha
+          ? (files.files ?? [])
+          : [];
       // Files the cut-off patch leaves out still show, as counts.
-      const omittedFileStats = (files?.files ?? [])
+      const omittedFileStats = comparedFiles
         .filter((file) => !sections.has(file.path))
         .map((file) => ({
           path: file.path,
