@@ -11,6 +11,7 @@ import * as Option from "effect/Option";
 import * as TanStackSource from "../shared/definition.ts";
 import * as TanStackSourceApi from "./TanStackSourceApi.ts";
 import * as TanStackSourceSourceControlProvider from "./TanStackSourceSourceControlProvider.ts";
+import type { SourcePullDetail } from "./tanStackSourceJson.ts";
 
 const REMOTE = "https://source.tanstack.com/@acme/web.git";
 const OWNER_KEY = "branch.pr-42.t3TanstackSourcePull";
@@ -39,7 +40,7 @@ const PULL = {
 function checkout(options: {
   readonly recordedOwner: string | null;
   readonly isAncestor: boolean;
-  readonly pull?: Partial<typeof PULL>;
+  readonly pull?: Partial<SourcePullDetail>;
   readonly force?: boolean;
   /** The checkout's remote the request came through, when it is not the primary one. */
   readonly remote?: { readonly name: string; readonly url: string };
@@ -135,6 +136,19 @@ function checkout(options: {
 }
 
 describe("TanStackSourceSourceControlProvider.checkoutChangeRequest", () => {
+  it.effect("refuses a hidden fork head before any Git writes", () => {
+    const { run, git } = checkout({
+      recordedOwner: null,
+      isAncestor: true,
+      pull: { head: null, headSha: null },
+    });
+    return Effect.gen(function* () {
+      const error = yield* Effect.flip(run);
+      assert.include(error.detail, "head branch is unavailable");
+      assert.deepStrictEqual(git, []);
+    });
+  });
+
   it.effect(
     "refuses a pr-<n> branch T3 did not make for this pull request, and leaves it alone",
     () => {

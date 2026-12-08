@@ -71,28 +71,31 @@ const RESPONSES: Record<string, unknown> = {
   "/user": { username: "alice" },
 };
 
-const api = TanStackSourceApi.TanStackSourceApi.of({
-  request: (input) =>
-    input.path in RESPONSES
-      ? Effect.succeed(JSON.stringify(RESPONSES[input.path]))
-      : Effect.die(`unexpected ${input.path}`),
-  response: () => Effect.die("unexpected response read"),
-});
+const api = (responses: Record<string, unknown>) =>
+  TanStackSourceApi.TanStackSourceApi.of({
+    request: (input) =>
+      input.path in responses
+        ? Effect.succeed(JSON.stringify(responses[input.path]))
+        : Effect.die(`unexpected ${input.path}`),
+    response: () => Effect.die("unexpected response read"),
+  });
 
-const provider = TanStackSourcePullRequestProvider.make.pipe(
-  Effect.provideService(TanStackSourceApi.TanStackSourceApi, api),
-  Effect.provideService(
-    Credentials.TanStackSourceCredentials,
-    Credentials.TanStackSourceCredentials.of({
-      get: () => Effect.die("unexpected credential read"),
-      invalidate: () => Effect.void,
-    }),
-  ),
-  Effect.provideService(
-    HttpClient.HttpClient,
-    HttpClient.make(() => Effect.die("unexpected http request")),
-  ),
-);
+const providerFor = (responses: Record<string, unknown>) =>
+  TanStackSourcePullRequestProvider.make.pipe(
+    Effect.provideService(TanStackSourceApi.TanStackSourceApi, api(responses)),
+    Effect.provideService(
+      Credentials.TanStackSourceCredentials,
+      Credentials.TanStackSourceCredentials.of({
+        get: () => Effect.die("unexpected credential read"),
+        invalidate: () => Effect.void,
+      }),
+    ),
+    Effect.provideService(
+      HttpClient.HttpClient,
+      HttpClient.make(() => Effect.die("unexpected http request")),
+    ),
+  );
+const provider = providerFor(RESPONSES);
 
 describe("TanStackSourcePullRequestProvider.getChangeRequest", () => {
   // A client without this host's definition percent-encodes the owner's `@`; stored links
@@ -133,6 +136,45 @@ describe("TanStackSourcePullRequestProvider.getChangeRequestActivity", () => {
         activity.comments.map((comment) => comment.body),
         ["Looks good"],
       );
+    }),
+  );
+});
+
+describe("TanStack Source hidden fork heads", () => {
+  it.effect("keeps public pull requests readable when a fork head becomes private", () =>
+    Effect.gen(function* () {
+      const hidden = {
+        ...PRIVATE_PULL,
+        number: 43,
+        visibility: "public",
+        head: null,
+        headSha: null,
+      };
+      const service = yield* providerFor({
+        ...RESPONSES,
+        "/repos/acme/web/pulls?state=open": { items: [hidden, PRIVATE_PULL], next: null },
+        "/repos/acme/web/pulls/43": hidden,
+      });
+      const input = { host: HOST, repository: "acme/web", cwd: "/repo" };
+      const page = yield* service.listChangeRequests({
+        ...input,
+        state: "open",
+        involvement: "all",
+        viewer: "alice",
+        limit: 20,
+      });
+      assert.deepStrictEqual(
+        page.items.map((pull) => [pull.number, pull.headBranch]),
+        [
+          [43, ""],
+          [42, "fix/thing"],
+        ],
+      );
+      assert.isDefined(service.getChangeRequestSummary);
+      const summary = yield* service.getChangeRequestSummary({ ...input, number: 43 });
+      assert.strictEqual(summary.number, 43);
+      assert.strictEqual(summary.headBranch, "");
+      assert.isUndefined(summary.headSha);
     }),
   );
 });

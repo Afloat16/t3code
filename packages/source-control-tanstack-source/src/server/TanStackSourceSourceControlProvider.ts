@@ -531,6 +531,12 @@ export const make = Effect.gen(function* () {
     checkoutChangeRequest: Effect.fn("TanStackSourceSourceControlProvider.checkoutChangeRequest")(
       function* (input) {
         const pull = yield* getPull(input);
+        if (pull.headRefName.length === 0)
+          return yield* error(
+            "checkoutChangeRequest",
+            input.cwd,
+            "This pull request's head branch is unavailable.",
+          );
         // The checkout's own remote, as it is named: a companion checkout's remote must not be
         // reused for a public pull request's branch.
         const target = yield* resolveTarget("checkoutChangeRequest", input).pipe(

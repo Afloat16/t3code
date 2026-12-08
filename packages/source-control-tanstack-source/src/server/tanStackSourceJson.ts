@@ -29,7 +29,7 @@ export const SourcePull = Schema.Struct({
   draft: Schema.Boolean,
   author: Schema.NullOr(Login),
   labels: Schema.optional(Schema.Array(Schema.String)),
-  head: Schema.String,
+  head: Schema.NullOr(Schema.String),
   createdAt: EpochMillis,
   visibility: Schema.optional(Schema.String),
 });
@@ -249,8 +249,8 @@ export const pullUrl = (host: string, repository: string, number: number) =>
  * A GitHub-synced pull request from a fork names its head only by its pull ref, and a private
  * one as `owner:branch`. A branch name holds no colon, so the owner is all that one can precede.
  */
-export const headBranchName = (head: string) =>
-  head.replace(/^refs\/heads\//u, "").replace(/^[^/:]+:/u, "");
+export const headBranchName = (head: string | null) =>
+  (head ?? "").replace(/^refs\/heads\//u, "").replace(/^[^/:]+:/u, "");
 
 /** Absent when Source names no visibility, so a reader tells unknown from public. */
 const visibilityOf = (pull: Pick<SourcePull, "visibility">) =>
