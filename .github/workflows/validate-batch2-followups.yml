@@ -1,0 +1,92 @@
+name: Validate batch2 contribution candidates
+
+on:
+  push:
+    branches: [validate/batch2-t3-followups-20261208]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-batch2-candidates-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changed:
+    name: ${{ matrix.slug }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include: [{"slug":"opencode-shared-verification","source":"dff454932ac583c002b2b4ab8ad909ff9d0b631a","tree":"8e74eec09753bf581e25c740ba9d4a55d9d601c4","files":["packages/provider-opencode/src/server/v2/OpenCode2Server.ts","packages/provider-opencode/src/server/v2/OpenCode2Server.test.ts"]},{"slug":"diff-header-scan","source":"6bb8196e2c97fd8c817da85338cb6c6539db69be","tree":"74e6fa20abad32e4d2161d08234238acbc44fe59","files":["packages/source-control-core/src/server/diffFileRevisions.ts"]}]
+    env:
+      SOURCE_SHA: ${{ matrix.source }}
+      SOURCE_TREE: ${{ matrix.tree }}
+      EXPECTED_FILES: ${{ toJson(matrix.files) }}
+      BASE_SHA: 875b1eff54d1a4af0b972639e110c19ce2bde12e
+    steps:
+      - name: Checkout exact candidate source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ matrix.source }}
+          fetch-depth: 3
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+
+      - name: Verify exact source and changed files
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+          git merge-base --is-ancestor "$BASE_SHA" HEAD
+          git diff --exit-code
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import { execFileSync } from 'node:child_process'
+          const changed = execFileSync('git', ['diff', '--name-only', process.env.BASE_SHA, process.env.SOURCE_SHA], { encoding: 'utf8' }).trim().split('\n').sort()
+          assert.deepEqual(changed, JSON.parse(process.env.EXPECTED_FILES).sort())
+          console.log('Verified exact source and file scope')
+          JS
+
+      - name: Install the repository toolchain and dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          save-pnpm-store: 'false'
+
+      - name: Verify repository runtime
+        run: |
+          vp --version
+          node --version
+          git diff --exit-code
+
+      - name: Run required changed-code gate
+        run: |
+          timeout 1800 vp run check:changed "$BASE_SHA" --concurrency 1 --timeout 900 \
+            | tee "$RUNNER_TEMP/candidate-check-changed.log"
+
+      - name: Verify unchanged source after checks
+        if: always()
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+          git diff --exit-code
+          git diff --cached --exit-code
+
+      - name: Upload gate receipt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.slug }}-gate
+          path: ${{ runner.temp }}/candidate-check-changed.log
+          retention-days: 7
+          if-no-files-found: warn
