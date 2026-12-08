@@ -1009,10 +1009,13 @@ function stripBoldMarkers(text: string): string {
     pathPairs = [];
     pathRuns = [];
   };
+  let codeSpanIndex = 0;
   for (const match of text.matchAll(/(?<!\*)\*{2,3}(?!\*)/g)) {
     const index = match.index;
     const end = index + match[0].length;
-    if (codeSpans.some(([start, stop]) => index > start && index < stop)) continue;
+    while (codeSpans[codeSpanIndex] && codeSpans[codeSpanIndex]![1] <= index) codeSpanIndex++;
+    const codeSpan = codeSpans[codeSpanIndex];
+    if (codeSpan !== undefined && index > codeSpan[0] && index < codeSpan[1]) continue;
     if (/\n[ \t]*\n/.test(text.slice(scanned, index))) endParagraph();
     scanned = end;
     const prev = text[index - 1] ?? "";
