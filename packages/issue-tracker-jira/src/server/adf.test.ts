@@ -23,6 +23,29 @@ const MARKDOWN = [
 ].join("\n\n");
 
 describe("adf", () => {
+  it("preserves literal character references in Jira link destinations when editing", () => {
+    for (const href of [
+      "https://example.test/?value=&copy;",
+      "https://example.test/?value=&#35;section",
+      "https://example.test/a b?value=&amp;other",
+    ]) {
+      const document = {
+        version: 1 as const,
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "Original link", marks: [{ type: "link", attrs: { href } }] },
+            ],
+          },
+        ],
+      };
+      expect(hasUnwritableContent(document)).toBe(false);
+      expect(markdownToAdf(adfToMarkdown(document))).toEqual(document);
+    }
+  });
+
   it("writes markdown as a Jira document and reads it back unchanged", () => {
     const document = markdownToAdf(MARKDOWN);
     expect(adfToMarkdown(document)).toBe(MARKDOWN);

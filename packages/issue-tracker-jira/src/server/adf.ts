@@ -53,12 +53,12 @@ function codeSpan(code: string): string {
 
 const ATTACHMENT = "_(attachment, open in Jira to view)_";
 
-/** A link destination markdown reads back whole: parentheses escaped, spaces in angle brackets. */
+/** Escape destinations, including character references, so editing keeps the original URL. */
 function linked(text: string, marks: NonNullable<AdfNode["marks"]>): string {
   const href = marks.find((mark) => mark.type === "link")?.attrs?.["href"];
   if (typeof href !== "string") return text;
-  const escaped = href.replace(/[\\()]/g, "\\$&");
-  return `[${text}](${/\s/u.test(href) ? `<${href.replace(/[\\<>]/g, "\\$&")}>` : escaped})`;
+  const escaped = href.replace(/[\\()&]/g, "\\$&");
+  return `[${text}](${/\s/u.test(href) ? `<${href.replace(/[\\<>&]/g, "\\$&")}>` : escaped})`;
 }
 
 function inline(node: AdfNode): string {
