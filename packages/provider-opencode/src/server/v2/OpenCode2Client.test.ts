@@ -118,13 +118,43 @@ describe("OpenCode2Client message history", () => {
 });
 
 describe("OpenCode2Client native image jobs", () => {
-  it.effect.each([{ path: "/work/image.png", location: "/work" }])(
+  it.effect.each([
+    { path: "/work/image.png", directory: "/work", location: "/work", file: "image.png" },
+    { path: "/tmp/image.png", directory: "/work", location: "/tmp", file: "image.png" },
+    {
+      path: "C:\\work\\image.png",
+      directory: "C:\\work",
+      location: "C:\\work",
+      file: "image.png",
+    },
+    {
+      path: "C:\\work\\images\\image.png",
+      directory: "C:\\work",
+      location: "C:\\work",
+      file: "images\\image.png",
+    },
+    {
+      path: "D:\\temp\\image.png",
+      directory: "C:\\work",
+      location: "D:\\temp",
+      file: "image.png",
+    },
+    {
+      path: "\\\\server\\share\\work\\image.png",
+      directory: "\\\\server\\share\\work",
+      location: "\\\\server\\share\\work",
+      file: "image.png",
+    },
+  ])(
     "reads remote image $path through its native filesystem location",
-    ({ path, location }) =>
+    ({ path, directory, location, file }) =>
       Effect.gen(function* () {
         const transport = HttpClient.make((request) =>
           Effect.sync(() => {
-            assert.strictEqual(request.url, "http://remote.test/api/fs/read/image.png");
+            assert.strictEqual(
+              request.url,
+              `http://remote.test/api/fs/read/${encodeURIComponent(file)}`,
+            );
             assert.deepEqual(UrlParams.toRecord(request.urlParams), {
               "location[directory]": location,
             });
@@ -138,7 +168,7 @@ describe("OpenCode2Client native image jobs", () => {
           Effect.provideService(HttpClient.HttpClient, transport),
         );
         const api = yield* service.connect({ baseUrl: "http://remote.test", password: "secret" });
-        assert.deepEqual(yield* api.readImage(path, "/work"), {
+        assert.deepEqual(yield* api.readImage(path, directory), {
           uri: "data:image/png;base64,iVBORw0KGgo=",
           mime: "image/png",
         });
