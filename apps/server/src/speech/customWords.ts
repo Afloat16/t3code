@@ -96,7 +96,11 @@ export function makeSpeechTextCorrector(
   const possessive = /['’]s$/iu;
   const innerPossessives = (value: string) => value.match(/['’]s(?=\s)/giu)?.length ?? 0;
   type Match = { readonly word: string; readonly score: number; readonly suffix: string };
+  // Streaming updates repeat the committed transcript. Its unchanged phrases need no new
+  // edit-distance search; keep misses too, since most ordinary words match no dictionary term.
+  const matches = new Map<string, Match | undefined>();
   const bestMatch = (phrase: string, keys: readonly CustomWordKey[]) => {
+    if (matches.has(phrase)) return matches.get(phrase);
     const key = matchKey(phrase);
     const suffix = phrase.match(possessive)?.[0] ?? "";
     const stem = suffix ? key.slice(0, -1) : key;
@@ -117,6 +121,9 @@ export function makeSpeechTextCorrector(
       if (score < MATCH_THRESHOLD && (!best || score < best.score))
         best = { word: custom.word, score, suffix: keepSuffix ? suffix : "" };
     }
+    // A corrector lasts for one recording, but distinct phrases must still stay bounded.
+    if (matches.size >= 4096) matches.clear();
+    matches.set(phrase, best);
     return best;
   };
 
