@@ -125,7 +125,7 @@ function list(node: AdfNode, marker: (index: number) => string): string {
           if (next === undefined) return text;
           const loose =
             next.type === "paragraph" ||
-            (next.type === "orderedList" && (Number(next.attrs?.["order"]) || 1) !== 1);
+            (next.type === "orderedList" && Number(next.attrs?.["order"] ?? 1) !== 1);
           return `${text}${loose ? "\n\n" : "\n"}`;
         })
         .join("");
@@ -164,7 +164,7 @@ function block(node: AdfNode): string {
     case "bulletList":
       return list(node, () => "- ");
     case "orderedList": {
-      const start = Number(node.attrs?.["order"]) || 1;
+      const start = Number(node.attrs?.["order"] ?? 1);
       return list(node, (index) => `${start + index}. `);
     }
     case "taskList":

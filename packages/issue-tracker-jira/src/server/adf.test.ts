@@ -23,6 +23,15 @@ const MARKDOWN = [
 ].join("\n\n");
 
 describe("adf", () => {
+  it("preserves Jira ordered lists starting at zero when editing", () => {
+    for (const body of ["0. first\n1. second", "- parent\n\n  0. child\n  1. next"]) {
+      const document = markdownToAdf(body);
+      expect(hasUnwritableContent(document)).toBe(false);
+      expect(adfToMarkdown(document)).toBe(body);
+      expect(markdownToAdf(adfToMarkdown(document))).toEqual(document);
+    }
+  });
+
   it("writes markdown as a Jira document and reads it back unchanged", () => {
     const document = markdownToAdf(MARKDOWN);
     expect(adfToMarkdown(document)).toBe(MARKDOWN);
