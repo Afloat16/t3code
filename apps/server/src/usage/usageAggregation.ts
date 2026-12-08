@@ -125,13 +125,33 @@ export function resolveModelAliases(
 }
 
 /** Matches original IDs, so an alias cannot pull excluded usage into a kept model. */
-function keepsUsageRecord(filter: UsageModelFilter | undefined, record: UsageRecord): boolean {
-  if (filter === undefined) return true;
-  const model = record.model.trim();
-  const matches = (selector: UsageModelSelector) =>
-    selector.model === model &&
-    (selector.provider === undefined || selector.provider === record.provider);
-  return (filter.include?.some(matches) ?? true) && !(filter.exclude?.some(matches) ?? false);
+function usageRecordFilter(
+  filter: UsageModelFilter | undefined,
+): ((record: UsageRecord) => boolean) | undefined {
+  if (filter === undefined) return undefined;
+  const index = (selectors: readonly UsageModelSelector[] | undefined) => {
+    if (selectors === undefined) return undefined;
+    const models = new Map<string, Set<string | undefined>>();
+    for (const { model, provider } of selectors) {
+      const providers = models.get(model) ?? new Set<string | undefined>();
+      providers.add(provider);
+      models.set(model, providers);
+    }
+    return models;
+  };
+  const include = index(filter.include);
+  const exclude = index(filter.exclude);
+  return (record) => {
+    const model = record.model.trim();
+    const included = include?.get(model);
+    const excluded = exclude?.get(model);
+    return (
+      (include === undefined ||
+        included?.has(undefined) === true ||
+        included?.has(record.provider) === true) &&
+      !(excluded?.has(undefined) === true || excluded?.has(record.provider) === true)
+    );
+  };
 }
 
 const selectorKey = (selector: UsageModelSelector) =>
@@ -204,11 +224,12 @@ export function preAggregateFileRecords(
     }
   >();
   const rawDays = new Set<string>();
+  const keepsUsageRecord = usageRecordFilter(options.modelFilter);
   for (const input of records) {
     const day = toDay(input.timestampMs);
     if (day === null) continue;
     rawDays.add(day);
-    if (!keepsUsageRecord(options.modelFilter, input)) continue;
+    if (keepsUsageRecord?.(input) === false) continue;
     const aliasedModel = options.modelAliases?.get(input.model);
     let record = input;
     if (aliasedModel !== undefined) {
@@ -413,6 +434,7 @@ export class UsageAggregator {
   readonly #toDay: (timestampMs: number) => string | null;
   readonly #hourlyWindow: { readonly sinceTimeMs: number; readonly untilTimeMs: number } | null;
   readonly #options: AggregateOptions;
+  readonly #keepsUsageRecord: ((record: UsageRecord) => boolean) | undefined;
   #lastBucket: {
     readonly day: string;
     readonly hourIndex: number;
@@ -426,6 +448,7 @@ export class UsageAggregator {
 
   constructor(options: AggregateOptions) {
     this.#options = options;
+    this.#keepsUsageRecord = usageRecordFilter(options.modelFilter);
     this.#toDay = makeDayFormatter(options.timeZone);
     if (options.resolution === "hour") {
       if (options.sinceTimeMs === undefined || options.untilTimeMs === undefined) {
@@ -441,7 +464,7 @@ export class UsageAggregator {
   }
 
   add(input: UsageRecord, sourcePath?: string): boolean {
-    if (!keepsUsageRecord(this.#options.modelFilter, input)) return false;
+    if (this.#keepsUsageRecord?.(input) === false) return false;
     const record = this.#mapModel(input);
     if (record.dedupeKey !== null) {
       const held = this.#seen.get(record.dedupeKey);
