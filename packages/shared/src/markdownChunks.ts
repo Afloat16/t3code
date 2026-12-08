@@ -202,12 +202,10 @@ const FRONTMATTER_CLOSE = /^(?:---|\.\.\.)[ \t]*\r?$/;
 const FRONTMATTER_MAX_LINES = 1000;
 
 // A bare CR ends a line too; CRLF lines keep their `\r`, which the patterns here allow.
+const LINE_BREAK = /\n|\r(?!\n)/g;
 function nextLineBreak(text: string, from: number): number {
-  for (let i = from; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (code === 10 || (code === 13 && text.charCodeAt(i + 1) !== 10)) return i;
-  }
-  return text.length;
+  LINE_BREAK.lastIndex = from;
+  return LINE_BREAK.exec(text)?.index ?? text.length;
 }
 
 const hasFrontmatterClose = (lines: readonly string[]) =>
