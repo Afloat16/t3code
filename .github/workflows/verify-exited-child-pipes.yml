@@ -1,0 +1,79 @@
+name: Verify exited child pipe regression
+on:
+  push:
+    branches: [validate/spawn-worker-exited-pipes-51645-20261214]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  verify:
+    name: Exited child pipes (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    env:
+      SOURCE_SHA: 5ed3861ad763d7344e0aa2e3ea34d00ac0c5c36c
+      SOURCE_TREE: aca26584d04978b13f4f5817b7b503f548da335d
+      SOURCE_PARENT: c500f6a2abbe04d21e5e9b6a548bce08226afd6a
+      BASE_SHA: 6edf38b7fd1d013f86a7ede858f1a9509d669a4a
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 5ed3861ad763d7344e0aa2e3ea34d00ac0c5c36c
+          fetch-depth: 3
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+      - name: Verify immutable source
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+          test "$(git rev-parse HEAD^)" = "$SOURCE_PARENT"
+          git merge-base --is-ancestor "$BASE_SHA" HEAD
+          git diff --exit-code
+      - name: Install original repository toolchain and dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          save-pnpm-store: 'false'
+      - name: Run existing process suite with the real descendant regression
+        run: vp test run apps/server/src/process/SpawnWorker.test.ts
+      - name: Prove the previous implementation cannot close the inherited pipes
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        run: |
+          path=apps/server/src/process/SpawnWorker.ts
+          trap 'git restore --source="$SOURCE_SHA" -- "$path"' EXIT
+          git restore --source="$BASE_SHA" -- "$path"
+          set +e
+          vp test run apps/server/src/process/SpawnWorker.test.ts -t 'closes pipes destroyed after exit' > "$RUNNER_TEMP/spawn-worker-before.log" 2>&1
+          regression_status=$?
+          set -e
+          cat "$RUNNER_TEMP/spawn-worker-before.log"
+          git restore --source="$SOURCE_SHA" -- "$path"
+          trap - EXIT
+          test "$regression_status" -ne 0
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          log = Path(os.environ["RUNNER_TEMP"], "spawn-worker-before.log").read_text()
+          assert "Test timed out" in log and "closes pipes destroyed after exit" in log, log[-5000:]
+          PY
+      - name: Run original required changed-code gate
+        if: runner.os == 'Linux'
+        run: vp run check:changed "$BASE_SHA" --concurrency 2 --compact
+      - name: Verify unchanged candidate source
+        if: always()
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+          git diff --exit-code
+          git diff --cached --exit-code
